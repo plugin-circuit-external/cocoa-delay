@@ -9,7 +9,7 @@ Build: `scripts/build-port.sh ../cocoa-delay` in `circuit-forge`. It needs the s
 
 ## What was changed
 
-- The original is written for WDL-OL, an iPlug of 2011 to 2018. Its successor iPlug2 can run in a page, so the plugin uses that now. The changes are in the
+- The original is written for WDL-OL, an older iPlug that is no longer maintained. Its successor iPlug2 can run in a page, so the plugin uses that now. The changes are in the
   editor's code, the names of functions and the way a curve is given to a parameter. Names, ranges, curves, defaults and texts of the parameters are the same. The project
   files for WDL-OL are still there but no longer work with these sources.
 - New is the menu "Presets" at the top left, with the original's seven. There, the host offers them, and web hosts don't. A click sets the parameters, so it is part of a
@@ -23,11 +23,11 @@ Build: `scripts/build-port.sh ../cocoa-delay` in `circuit-forge`. It needs the s
 
 ## What works
 
-Tried by script in the kit's test page, in Chromium: every knob, switch and menu, typing a value, the presets, loading a state while the editor is open and reopening it,
-damaged states. The editor was compared with the original's picture, `images/screenshot.png`, which shows v1.0 and its old labels.
+The kit's checks in Chromium, Firefox and WebKit pass. The editor was compared by eye with the original's picture, `images/screenshot.png`, which shows v1.0 and its
+old labels. Using every control, the preset menu, loading states and long sessions are still to be tested.
 
-The sound was compared with the original's sources, built natively for arm64 with WDL-OL's parameters: every parameter, all presets, random settings and moving parameters, 44.1 to
-192 kHz, blocks of 1 to 1024 samples. With the same maths library in both, all are identical to the bit.
+The sound was compared with the original's sources, built natively for arm64: every parameter, all presets, random settings and moving parameters, 44.1 to 192 kHz, blocks of
+1 to 1024 samples. 300 of 302 renders are identical to the bit; in the other two, the maths library rounds differently, which many iterations of the drive amplify.
 
 ## What to know
 
