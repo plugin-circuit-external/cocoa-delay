@@ -26,6 +26,7 @@ public:
 		IBitmapControl(x, y, bitmap, paramIdx)
 	{
 		mDblAsSingleClick = true;
+		DisablePrompt(false); // no menu otherwise
 	}
 	void OnMouseDown(float x, float y, const iplug::igraphics::IMouseMod& mod) override { PromptUserInput(); }
 	void OnRescale() override {}
