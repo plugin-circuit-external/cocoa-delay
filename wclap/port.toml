@@ -1,4 +1,5 @@
 title = "Cocoa Delay"
+version = "1.0.1" # what the plugin calls itself; the last tag is v1.0, two commits before
 description = "A warm, lively delay with drift, ducking, panning, filters and drive"
 authors = ["Andrew Minnich"]
 license = "MIT"
