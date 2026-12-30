@@ -2,13 +2,18 @@
 #define __COCOADELAY__
 
 #include <cmath>
+#include "IPlug_include_in_plug_hdr.h"
 #include "Filter.h"
 #include "Knob.h"
 #include "PresetMenu.h"
 #include "StatefulDrive.h"
 #include "Util.h"
 #include <vector>
-#include "IPlug_include_in_plug_hdr.h"
+
+using namespace iplug;
+#ifndef NO_IGRAPHICS
+using namespace igraphics;
+#endif
 
 const int numPrograms = 128;
 const int tapeLength = 10;
@@ -73,20 +78,24 @@ enum class PanModes
 	numPanModes
 };
 
-class CocoaDelay : public IPlug
+class CocoaDelay : public Plugin
 {
 public:
-	CocoaDelay(IPlugInstanceInfo instanceInfo);
+	CocoaDelay(const InstanceInfo& info);
 	~CocoaDelay();
 
-	IParam* GetParam(Parameters p) { return IPlug::GetParam((int)p); }
-	void Reset();
-	void OnParamChange(int paramIdx);
-	void ProcessDoubleReplacing(double** inputs, double** outputs, int nFrames);
+	IParam* GetParam(Parameters p) { return Plugin::GetParam((int)p); }
+	void OnReset() override;
+	void ProcessBlock(sample** inputs, sample** outputs, int nFrames) override;
+#ifndef NO_IGRAPHICS
+	void OnParamChangeUI(int paramIdx, EParamSource source) override;
+#endif
 
 private:
 	void InitParameters();
-	void InitGraphics();
+#ifndef NO_IGRAPHICS
+	void InitGraphics(IGraphics* pGraphics);
+#endif
 	void InitPresets();
 	double GetDelayTime();
 	void GetReadPositions(double & l, double & r);
@@ -98,9 +107,8 @@ private:
 	void UpdateLfo();
 	void UpdateDrift();
 	double GetSample(std::vector<double> &buffer, double position);
-	void WriteToBuffer(double** inputs, int s, double outL, double outR);
+	void WriteToBuffer(sample** inputs, int s, double outL, double outR);
 
-	IGraphics* pGraphics;
 	double dt = 0.0;
 
 	// delay

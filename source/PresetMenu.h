@@ -2,124 +2,49 @@
 
 #include "IPlug_include_in_plug_hdr.h"
 
-class PresetMenu : public IPanelControl
+#ifndef NO_IGRAPHICS
+#include "IControls.h"
+#include <cstring>
+
+// The plugin's own presets, for hosts that don't show them.
+class PresetMenu : public iplug::igraphics::IControl
 {
 private:
-	WDL_String mPreviousPath;
+	iplug::igraphics::IPopupMenu menu;
 
 public:
-	PresetMenu(IPlugBase *pPlug, IRECT pR)
-		: IPanelControl(pPlug, pR, &COLOR_BLUE)
-	{}
+	PresetMenu(const iplug::igraphics::IRECT& pR) : IControl(pR) { mDblAsSingleClick = true; }
 
-	bool Draw(IGraphics* pGraphics)
+	void Draw(iplug::igraphics::IGraphics& g) override
 	{
-		pGraphics->FillIRect(&COLOR_WHITE, &mRECT);
-
-		int ax = mRECT.R - 8;
-		int ay = mRECT.T + 4;
-		int bx = ax + 4;
-		int by = ay;
-		int cx = ax + 2;
-		int cy = ay + 2;
-
-		pGraphics->FillTriangle(&COLOR_GRAY, ax, ay, bx, by, cx, cy, &mBlend);
-
-		return true;
+		using namespace iplug::igraphics;
+		const IColor color(255, 225, 229, 241);
+		g.DrawText(IText(13, color, nullptr, EAlign::Near), "Presets", mRECT.GetReducedFromLeft(20), &mBlend);
+		const float x = mRECT.R - 20, y = mRECT.MH();
+		g.FillTriangle(color, x - 4, y - 2, x + 4, y - 2, x, y + 3, &mBlend);
 	}
 
-	void OnMouseDown(int x, int y, IMouseMod* pMod)
+	void OnMouseDown(float x, float y, const iplug::igraphics::IMouseMod& mod) override
 	{
-		if (pMod->L)
-		{
-			doPopupMenu();
-		}
-
-		Redraw(); // seems to need this
-		SetDirty();
+		auto pPlugin = static_cast<iplug::Plugin*>(GetDelegate());
+		menu.Clear();
+		// those named "-" are empty
+		for (int i = 0; i < pPlugin->NPresets() && strcmp(pPlugin->GetPresetName(i), "-") != 0; i++)
+			menu.AddItem(pPlugin->GetPresetName(i));
+		GetUI()->CreatePopupMenu(*this, menu, mRECT);
 	}
 
-	void doPopupMenu()
+	void OnPopupMenuSelection(iplug::igraphics::IPopupMenu* pSelectedMenu, int valIdx) override
 	{
-		IPopupMenu menu;
-
-		IGraphics* gui = mPlug->GetGUI();
-
-		menu.AddItem("Previous preset");
-		menu.AddItem("Next preset");
-		menu.AddSeparator();
-		menu.AddItem("Save Program...");
-		menu.AddItem("Save Bank...");
-		menu.AddSeparator();
-		menu.AddItem("Load Program...");
-		menu.AddItem("Load Bank...");
-		menu.AddSeparator();
-		menu.AddItem("Dump preset...");
-
-		if (gui->CreateIPopupMenu(&menu, &mRECT))
+		if (!pSelectedMenu || pSelectedMenu->GetChosenItemIdx() < 0) return;
+		auto pPlugin = static_cast<iplug::Plugin*>(GetDelegate());
+		pPlugin->RestorePreset(pSelectedMenu->GetChosenItemIdx());
+		for (int i = 0; i < pPlugin->NParams(); i++)
 		{
-			const char* paramEnumNames[] =
-			{
-				"delayTime",
-				"lfoAmount",
-				"lfoFrequency",
-				"driftAmount",
-				"tempoSyncTime",
-				"feedback",
-				"stereoOffset",
-				"panMode",
-				"pan",
-				"duckAmount",
-				"duckAttackSpeed",
-				"duckReleaseSpeed",
-				"lpMode",
-				"lpCut",
-				"hpCut",
-				"driveGain",
-				"driveMix",
-				"driveFilter",
-				"dryVolume",
-				"wetVolume",
-			};
-
-			int itemChosen = menu.GetChosenItemIdx();
-			WDL_String fileName;
-
-			//printf("chosen %i /n", itemChosen);
-			switch (itemChosen)
-			{
-			case 0:
-				mPlug->RestorePreset(mPlug->GetCurrentPresetIdx() - 1);
-				break;
-			case 1:
-				mPlug->RestorePreset(mPlug->GetCurrentPresetIdx() + 1);
-				break;
-			case 3: //Save Program
-				fileName.Set(mPlug->GetPresetName(mPlug->GetCurrentPresetIdx()));
-				GetGUI()->PromptForFile(&fileName, kFileSave, &mPreviousPath, "fxp");
-				mPlug->SaveProgramAsFXP(&fileName);
-				break;
-			case 4: //Save Bank
-				fileName.Set("IPlugChunksBank");
-				GetGUI()->PromptForFile(&fileName, kFileSave, &mPreviousPath, "fxb");
-				mPlug->SaveBankAsFXB(&fileName);
-				break;
-			case 6: //Load Preset
-				GetGUI()->PromptForFile(&fileName, kFileOpen, &mPreviousPath, "fxp");
-				mPlug->LoadProgramFromFXP(&fileName);
-				break;
-			case 7: // Load Bank
-				GetGUI()->PromptForFile(&fileName, kFileOpen, &mPreviousPath, "fxb");
-				mPlug->LoadBankFromFXB(&fileName);
-				break;
-			case 9:
-				fileName.Set("preset");
-				GetGUI()->PromptForFile(&fileName, kFileSave, &mPreviousPath, "txt");
-				mPlug->DumpPresetSrcCode(fileName.Get(), paramEnumNames);
-				break;
-			default:
-				break;
-			}
+			pPlugin->BeginInformHostOfParamChangeFromUI(i);
+			pPlugin->SendParameterValueFromUI(i, pPlugin->GetParam(i)->GetNormalized());
+			pPlugin->EndInformHostOfParamChangeFromUI(i);
 		}
 	}
 };
+#endif

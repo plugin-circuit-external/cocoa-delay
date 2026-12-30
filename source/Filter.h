@@ -108,6 +108,10 @@ class MultiFilter
 {
 public:
 	void SetMode(FilterModes m);
+	void Reset()
+	{
+		for (auto &filter : filters) filter->Reset();
+	}
 	void Process(double dt, double &l, double &r, double cutoff, bool highPass = false);
 
 private:

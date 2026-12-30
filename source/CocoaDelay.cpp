@@ -1,27 +1,35 @@
 #include "CocoaDelay.h"
 #include "IPlug_include_in_plug_src.h"
-#include "IControl.h"
-#include "resource.h"
+#ifndef NO_IGRAPHICS
+#include "IControls.h"
+#endif
+
+// 40 dBFS. A sample that is no number would stay in the delay for good
+static double limit(double x)
+{
+	auto constexpr max = 99.99999;
+	return x != x ? 0.0 : x > max ? max : x < -max ? -max : x;
+}
 
 void CocoaDelay::InitParameters()
 {
-	GetParam(Parameters::delayTime)->InitDouble("Delay time", .2, 0.001, 2.0, .01, "", "", 2.0);
-	GetParam(Parameters::lfoAmount)->InitDouble("LFO amount", 0.0, 0.0, .5, .01, "", "", 2.0);
+	GetParam(Parameters::delayTime)->InitDouble("Delay time", .2, 0.001, 2.0, .01, "", 0, "", IParam::ShapePowCurve(2.0));
+	GetParam(Parameters::lfoAmount)->InitDouble("LFO amount", 0.0, 0.0, .5, .01, "", 0, "", IParam::ShapePowCurve(2.0));
 	GetParam(Parameters::lfoFrequency)->InitDouble("LFO frequency", 2.0, .1, 10.0, .01, "hz");
-	GetParam(Parameters::driftAmount)->InitDouble("Drift amount", .001, 0.0, .05, .01, "", "", 2.0);
-	GetParam(Parameters::driftSpeed)->InitDouble("Drift speed", 1.0, .1, 10.0, .01, "", "", 2.0);
+	GetParam(Parameters::driftAmount)->InitDouble("Drift amount", .001, 0.0, .05, .01, "", 0, "", IParam::ShapePowCurve(2.0));
+	GetParam(Parameters::driftSpeed)->InitDouble("Drift speed", 1.0, .1, 10.0, .01, "", 0, "", IParam::ShapePowCurve(2.0));
 	GetParam(Parameters::tempoSyncTime)->InitEnum("Tempo sync delay time", (int)TempoSyncTimes::tempoSyncOff, (int)TempoSyncTimes::numTempoSyncTimes);
 	GetParam(Parameters::feedback)->InitDouble("Feedback amount", 0.5, -1.0, 1.0, .01);
 	GetParam(Parameters::stereoOffset)->InitDouble("Stereo offset", 0.0, -.5, .5, .01);
 	GetParam(Parameters::panMode)->InitEnum("Pan mode", (int)PanModes::stationary, (int)PanModes::numPanModes);
 	GetParam(Parameters::pan)->InitDouble("Panning", 0.0, -pi * .5, pi * .5, .01);
-	GetParam(Parameters::duckAmount)->InitDouble("Ducking amount", 0.0, 0.0, 10.0, .01, "", "", 1.0);
-	GetParam(Parameters::duckAttackSpeed)->InitDouble("Ducking attack", 10.0, .1, 100.0, .01, "", "", 2.0);
-	GetParam(Parameters::duckReleaseSpeed)->InitDouble("Ducking release", 10.0, .1, 100.0, .01, "", "", 2.0);
+	GetParam(Parameters::duckAmount)->InitDouble("Ducking amount", 0.0, 0.0, 10.0, .01, "", 0, "", IParam::ShapePowCurve(1.0));
+	GetParam(Parameters::duckAttackSpeed)->InitDouble("Ducking attack", 10.0, .1, 100.0, .01, "", 0, "", IParam::ShapePowCurve(2.0));
+	GetParam(Parameters::duckReleaseSpeed)->InitDouble("Ducking release", 10.0, .1, 100.0, .01, "", 0, "", IParam::ShapePowCurve(2.0));
 	GetParam(Parameters::filterMode)->InitEnum("Filter mode", (int)FilterModes::onePole, (int)FilterModes::numFilterModes);
 	GetParam(Parameters::lowPassCutoff)->InitDouble("Low pass cutoff", .75, .01, 1.0, .01);
-	GetParam(Parameters::highPassCutoff)->InitDouble("High pass cutoff", 0.001, 0.001, .99, .01, "", "", 2.0);
-	GetParam(Parameters::driveGain)->InitDouble("Drive amount", 0.1, 0.0, 10.0, .01, "", "", 2.0);
+	GetParam(Parameters::highPassCutoff)->InitDouble("High pass cutoff", 0.001, 0.001, .99, .01, "", 0, "", IParam::ShapePowCurve(2.0));
+	GetParam(Parameters::driveGain)->InitDouble("Drive amount", 0.1, 0.0, 10.0, .01, "", 0, "", IParam::ShapePowCurve(2.0));
 	GetParam(Parameters::driveMix)->InitDouble("Drive mix", 1.0, 0.0, 1.0, .01);
 	GetParam(Parameters::driveCutoff)->InitDouble("Drive filter cutoff", 1.0, .01, 1.0, .01);
 	GetParam(Parameters::driveIterations)->InitInt("Drive iterations", 1, 1, 16);
@@ -62,57 +70,60 @@ void CocoaDelay::InitParameters()
 	GetParam(Parameters::filterMode)->SetDisplayText((int)FilterModes::stateVariable, "State variable");
 }
 
-void CocoaDelay::InitGraphics()
+#ifndef NO_IGRAPHICS
+void CocoaDelay::InitGraphics(IGraphics* pGraphics)
 {
-	pGraphics = MakeGraphics(this, GUI_WIDTH, GUI_HEIGHT, 120);
-	pGraphics->AttachBackground(BG_ID, BG_FN);
+	pGraphics->LoadFont("Roboto-Regular", "Roboto-Regular.ttf");
+	pGraphics->AttachBackground(BG_FN);
 
-	auto knobLeft = pGraphics->LoadIBitmap(KNOBLEFT_ID, KNOBLEFT_FN, 53);
-	auto knobMiddle = pGraphics->LoadIBitmap(KNOBMIDDLE_ID, KNOBMIDDLE_FN, 53);
-	auto knobRight = pGraphics->LoadIBitmap(KNOBRIGHT_ID, KNOBRIGHT_FN, 53);
-	auto tempoSyncTimesMenu = pGraphics->LoadIBitmap(TEMPOSYNCTIMESMENU_ID, TEMPOSYNCTIMESMENU_FN, (int)TempoSyncTimes::numTempoSyncTimes);
-	auto panModesMenu = pGraphics->LoadIBitmap(PANMODESMENU_ID, PANMODESMENU_FN, (int)PanModes::numPanModes);
-	auto filterModesMenu = pGraphics->LoadIBitmap(FILTERMODESMENU_ID, FILTERMODESMENU_FN, (int)FilterModes::numFilterModes);
+	// scale 1: twice as large, the knobs' pictures don't fit into a texture everywhere
+	auto knobLeft = pGraphics->LoadBitmap(KNOBLEFT_FN, 53, false, 1);
+	auto knobMiddle = pGraphics->LoadBitmap(KNOBMIDDLE_FN, 53, false, 1);
+	auto knobRight = pGraphics->LoadBitmap(KNOBRIGHT_FN, 53, false, 1);
+	auto tempoSyncTimesMenu = pGraphics->LoadBitmap(TEMPOSYNCTIMESMENU_FN, (int)TempoSyncTimes::numTempoSyncTimes, false, 1);
+	auto panModesMenu = pGraphics->LoadBitmap(PANMODESMENU_FN, (int)PanModes::numPanModes, false, 1);
+	auto filterModesMenu = pGraphics->LoadBitmap(FILTERMODESMENU_FN, (int)FilterModes::numFilterModes, false, 1);
 
-	pGraphics->AttachControl(new Knob(this, 34.5 * 4, 18 * 4, (int)Parameters::delayTime, &knobLeft));
-	pGraphics->AttachControl(new ISwitchPopUpControl(this, 58 * 4, 26 * 4, (int)Parameters::tempoSyncTime, &tempoSyncTimesMenu));
-	pGraphics->AttachControl(new Knob(this, 82.5 * 4, 18 * 4, (int)Parameters::lfoAmount, &knobLeft));
-	pGraphics->AttachControl(new Knob(this, 102.5 * 4, 18 * 4, (int)Parameters::lfoFrequency, &knobLeft));
-	pGraphics->AttachControl(new Knob(this, 130.5 * 4, 18 * 4, (int)Parameters::driftAmount, &knobLeft));
-	pGraphics->AttachControl(new Knob(this, 150.5 * 4, 18 * 4, (int)Parameters::driftSpeed, &knobLeft));
+	pGraphics->AttachControl(new Knob(34.5 * 4, 18 * 4, (int)Parameters::delayTime, knobLeft));
+	pGraphics->AttachControl(new SwitchPopUp(58 * 4, 26 * 4, (int)Parameters::tempoSyncTime, tempoSyncTimesMenu));
+	pGraphics->AttachControl(new Knob(82.5 * 4, 18 * 4, (int)Parameters::lfoAmount, knobLeft));
+	pGraphics->AttachControl(new Knob(102.5 * 4, 18 * 4, (int)Parameters::lfoFrequency, knobLeft));
+	pGraphics->AttachControl(new Knob(130.5 * 4, 18 * 4, (int)Parameters::driftAmount, knobLeft));
+	pGraphics->AttachControl(new Knob(150.5 * 4, 18 * 4, (int)Parameters::driftSpeed, knobLeft));
 
-	pGraphics->AttachControl(new Knob(this, 28 * 4, 62 * 4, (int)Parameters::feedback, &knobMiddle));
-	pGraphics->AttachControl(new Knob(this, 48 * 4, 62 * 4, (int)Parameters::stereoOffset, &knobMiddle));
-	pGraphics->AttachControl(new Knob(this, 68 * 4, 62 * 4, (int)Parameters::pan, &knobMiddle));
-	pGraphics->AttachControl(new ISwitchPopUpControl(this, 92 * 4, 70 * 4, (int)Parameters::panMode, &panModesMenu));
-	pGraphics->AttachControl(new Knob(this, 116 * 4, 62 * 4, (int)Parameters::duckAmount, &knobLeft));
-	pGraphics->AttachControl(new Knob(this, 136 * 4, 62 * 4, (int)Parameters::duckAttackSpeed, &knobLeft));
-	pGraphics->AttachControl(new Knob(this, 156 * 4, 62 * 4, (int)Parameters::duckReleaseSpeed, &knobLeft));
+	pGraphics->AttachControl(new Knob(28 * 4, 62 * 4, (int)Parameters::feedback, knobMiddle));
+	pGraphics->AttachControl(new Knob(48 * 4, 62 * 4, (int)Parameters::stereoOffset, knobMiddle));
+	pGraphics->AttachControl(new Knob(68 * 4, 62 * 4, (int)Parameters::pan, knobMiddle));
+	pGraphics->AttachControl(new SwitchPopUp(92 * 4, 70 * 4, (int)Parameters::panMode, panModesMenu));
+	pGraphics->AttachControl(new Knob(116 * 4, 62 * 4, (int)Parameters::duckAmount, knobLeft));
+	pGraphics->AttachControl(new Knob(136 * 4, 62 * 4, (int)Parameters::duckAttackSpeed, knobLeft));
+	pGraphics->AttachControl(new Knob(156 * 4, 62 * 4, (int)Parameters::duckReleaseSpeed, knobLeft));
 
-	pGraphics->AttachControl(new ISwitchPopUpControl(this, 33 * 4, 108 * 4, (int)Parameters::filterMode, &filterModesMenu));
-	pGraphics->AttachControl(new Knob(this, 48 * 4, 100 * 4, (int)Parameters::lowPassCutoff, &knobRight));
-	pGraphics->AttachControl(new Knob(this, 68 * 4, 100 * 4, (int)Parameters::highPassCutoff, &knobLeft));
-	pGraphics->AttachControl(new Knob(this, 96 * 4, 100 * 4, (int)Parameters::driveGain, &knobLeft));
-	pGraphics->AttachControl(new Knob(this, 116 * 4, 100 * 4, (int)Parameters::driveMix, &knobLeft));
-	pGraphics->AttachControl(new Knob(this, 136 * 4, 100 * 4, (int)Parameters::driveCutoff, &knobRight));
-	pGraphics->AttachControl(new Knob(this, 156 * 4, 100 * 4, (int)Parameters::driveIterations, &knobLeft));
+	pGraphics->AttachControl(new SwitchPopUp(33 * 4, 108 * 4, (int)Parameters::filterMode, filterModesMenu));
+	pGraphics->AttachControl(new Knob(48 * 4, 100 * 4, (int)Parameters::lowPassCutoff, knobRight));
+	pGraphics->AttachControl(new Knob(68 * 4, 100 * 4, (int)Parameters::highPassCutoff, knobLeft));
+	pGraphics->AttachControl(new Knob(96 * 4, 100 * 4, (int)Parameters::driveGain, knobLeft));
+	pGraphics->AttachControl(new Knob(116 * 4, 100 * 4, (int)Parameters::driveMix, knobLeft));
+	pGraphics->AttachControl(new Knob(136 * 4, 100 * 4, (int)Parameters::driveCutoff, knobRight));
+	pGraphics->AttachControl(new Knob(156 * 4, 100 * 4, (int)Parameters::driveIterations, knobLeft));
 
-	pGraphics->AttachControl(new Knob(this, 0 * 4, 76 * 4, (int)Parameters::dryVolume, &knobLeft));
-	pGraphics->AttachControl(new Knob(this, 0 * 4, 100 * 4, (int)Parameters::wetVolume, &knobLeft));
+	pGraphics->AttachControl(new Knob(0 * 4, 76 * 4, (int)Parameters::dryVolume, knobLeft));
+	pGraphics->AttachControl(new Knob(0 * 4, 100 * 4, (int)Parameters::wetVolume, knobLeft));
 
-	//pGraphics->AttachControl(new PresetMenu(this, IRECT(0, 0, 100, 25)));
-
-	AttachGraphics(pGraphics);
+	pGraphics->AttachControl(new PresetMenu(IRECT(0, 0, 96, 25)));
 }
+#endif
 
-CocoaDelay::CocoaDelay(IPlugInstanceInfo instanceInfo)
-	: IPLUG_CTOR((int)Parameters::numParameters, numPrograms, instanceInfo)
+CocoaDelay::CocoaDelay(const InstanceInfo& info)
+	: Plugin(info, MakeConfig((int)Parameters::numParameters, numPrograms))
 {
-	TRACE;
-
 	InitParameters();
-	InitGraphics();
 	InitPresets();
+
+#ifndef NO_IGRAPHICS
+	mMakeGraphicsFunc = [this]() { return MakeGraphics(*this, PLUG_WIDTH, PLUG_HEIGHT, PLUG_FPS); };
+	mLayoutFunc = [this](IGraphics* pGraphics) { InitGraphics(pGraphics); };
+#endif
 }
 
 CocoaDelay::~CocoaDelay() {}
@@ -120,7 +131,7 @@ CocoaDelay::~CocoaDelay() {}
 double CocoaDelay::GetDelayTime()
 {
 	double delayTime = 0.0;
-	auto beatLength = 60 / GetTempo();
+	auto beatLength = 60 / (GetTempo() > 0.0 ? GetTempo() : DEFAULT_TEMPO);
 	switch ((TempoSyncTimes)(int)GetParam(Parameters::tempoSyncTime)->Value())
 	{
 	case TempoSyncTimes::tempoSyncOff:
@@ -236,17 +247,18 @@ void CocoaDelay::UpdateLfo()
 void CocoaDelay::UpdateDrift()
 {
 	auto driftSpeed = GetParam(Parameters::driftSpeed)->Value();
-	driftVelocity += random() * 10000.0 * driftSpeed * dt;
+	driftVelocity += randomBipolar() * 10000.0 * driftSpeed * dt;
 	driftVelocity -= driftVelocity * 2.0 * sqrt(driftSpeed) * dt;
 	driftPhase += driftVelocity * dt;
 }
 
 double CocoaDelay::GetSample(std::vector<double> &buffer, double position)
 {
-	int p0 = wrap(floor(position) - 1, 0, std::size(buffer) - 1);
-	int p1 = wrap(floor(position), 0, std::size(buffer) - 1);
-	int p2 = wrap(ceil(position), 0, std::size(buffer) - 1);
-	int p3 = wrap(ceil(position) + 1, 0, std::size(buffer) - 1);
+	position = std::max(position, -1.0e9); // very slow tempos: it has to fit into an int
+	int p0 = wrap(floor(position) - 1, std::size(buffer));
+	int p1 = wrap(floor(position), std::size(buffer));
+	int p2 = wrap(ceil(position), std::size(buffer));
+	int p3 = wrap(ceil(position) + 1, std::size(buffer));
 
 	auto x = position - floor(position);
 	auto y0 = buffer[p0];
@@ -257,7 +269,7 @@ double CocoaDelay::GetSample(std::vector<double> &buffer, double position)
 	return interpolate(x, y0, y1, y2, y3);
 }
 
-void CocoaDelay::WriteToBuffer(double** inputs, int s, double outL, double outR)
+void CocoaDelay::WriteToBuffer(sample** inputs, int s, double outL, double outR)
 {
 	auto writeL = 0.0, writeR = 0.0;
 	writeL += inputs[0][s];
@@ -265,6 +277,8 @@ void CocoaDelay::WriteToBuffer(double** inputs, int s, double outL, double outR)
 	adjustPanning(writeL, writeR, stationaryPanAmount * .5, writeL, writeR);
 	writeL += outL * GetParam(Parameters::feedback)->Value();
 	writeR += outR * GetParam(Parameters::feedback)->Value();
+	writeL = limit(writeL);
+	writeR = limit(writeR);
 	switch (currentPanMode)
 	{
 	case PanModes::pingPong:
@@ -278,8 +292,11 @@ void CocoaDelay::WriteToBuffer(double** inputs, int s, double outL, double outR)
 	}
 }
 
-void CocoaDelay::ProcessDoubleReplacing(double** inputs, double** outputs, int nFrames)
+void CocoaDelay::ProcessBlock(sample** inputs, sample** outputs, int nFrames)
 {
+	lp.SetMode((FilterModes)(int)GetParam(Parameters::filterMode)->Value());
+	hp.SetMode((FilterModes)(int)GetParam(Parameters::filterMode)->Value());
+
 	for (int s = 0; s < nFrames; s++)
 	{
 		// workaround for daws like renoise that don't start processing until the effect receives an input.
@@ -292,6 +309,9 @@ void CocoaDelay::ProcessDoubleReplacing(double** inputs, double** outputs, int n
 			warmedUp = true;
 			break;
 		}
+
+		inputs[0][s] = limit(inputs[0][s]);
+		inputs[1][s] = limit(inputs[1][s]);
 
 		UpdateParameters();
 		UpdateReadPositions();
@@ -334,55 +354,57 @@ void CocoaDelay::ProcessDoubleReplacing(double** inputs, double** outputs, int n
 		auto duckValue = GetParam(Parameters::duckAmount)->Value() * duckFollower;
 		duckValue = duckValue > 1.0 ? 1.0 : duckValue;
 		wet *= 1.0 - duckValue;
-		outputs[0][s] = inputs[0][s] * dry + outL * wet;
-		outputs[1][s] = inputs[1][s] * dry + outR * wet;
+		outputs[0][s] = limit(inputs[0][s] * dry + outL * wet);
+		outputs[1][s] = limit(inputs[1][s] * dry + outR * wet);
 	}
 }
 
-void CocoaDelay::Reset()
+void CocoaDelay::OnReset()
 {
-	TRACE;
-	IMutexLock lock(this);
 	dt = 1.0 / GetSampleRate();
 	InitBuffer();
+	lp.Reset();
+	hp.Reset();
+	driveFilter.Reset();
+	statefulDrive = StatefulDrive();
+	duckFollower = 0.0;
 }
 
-void CocoaDelay::OnParamChange(int paramIdx)
+#ifndef NO_IGRAPHICS
+void CocoaDelay::OnParamChangeUI(int paramIdx, EParamSource source)
 {
-	IMutexLock lock(this);
+	auto pGraphics = GetUI();
+	if (!pGraphics) return;
 
 	switch ((Parameters)paramIdx)
 	{
-	case Parameters::filterMode:
-		lp.SetMode((FilterModes)(int)GetParam(Parameters::filterMode)->Value());
-		hp.SetMode((FilterModes)(int)GetParam(Parameters::filterMode)->Value());
-		break;
 	case Parameters::tempoSyncTime:
 	{
 		auto tempoSyncTime = (TempoSyncTimes)(int)GetParam(Parameters::tempoSyncTime)->Value();
-		pGraphics->GetControl(1)->GrayOut(tempoSyncTime != TempoSyncTimes::tempoSyncOff);
+		pGraphics->GetControl(1)->SetDisabled(tempoSyncTime != TempoSyncTimes::tempoSyncOff);
 		break;
 	}
 	case Parameters::lfoAmount:
-		pGraphics->GetControl(4)->GrayOut(GetParam(Parameters::lfoAmount)->Value() == 0.0);
+		pGraphics->GetControl(4)->SetDisabled(GetParam(Parameters::lfoAmount)->Value() == 0.0);
 		break;
 	case Parameters::driftAmount:
-		pGraphics->GetControl(6)->GrayOut(GetParam(Parameters::driftAmount)->Value() == 0.0);
+		pGraphics->GetControl(6)->SetDisabled(GetParam(Parameters::driftAmount)->Value() == 0.0);
 		break;
 	case Parameters::duckAmount:
 	{
 		auto duckingEnabled = GetParam(Parameters::duckAmount)->Value() > 0.0;
-		pGraphics->GetControl(12)->GrayOut(!duckingEnabled);
-		pGraphics->GetControl(13)->GrayOut(!duckingEnabled);
+		pGraphics->GetControl(12)->SetDisabled(!duckingEnabled);
+		pGraphics->GetControl(13)->SetDisabled(!duckingEnabled);
 		break;
 	}
 	case Parameters::driveGain:
 	{
 		auto driveEnabled = GetParam(Parameters::driveGain)->Value() > 0.0;
-		pGraphics->GetControl(18)->GrayOut(!driveEnabled);
-		pGraphics->GetControl(19)->GrayOut(!driveEnabled);
-		pGraphics->GetControl(20)->GrayOut(!driveEnabled);
+		pGraphics->GetControl(18)->SetDisabled(!driveEnabled);
+		pGraphics->GetControl(19)->SetDisabled(!driveEnabled);
+		pGraphics->GetControl(20)->SetDisabled(!driveEnabled);
 		break;
 	}
 	}
 }
+#endif

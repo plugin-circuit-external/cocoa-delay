@@ -1,8 +1,10 @@
 #include "Knob.h"
 
-bool Knob::Draw(IGraphics * pGraphics)
+#ifndef NO_IGRAPHICS
+void Knob::Draw(iplug::igraphics::IGraphics& g)
 {
-	int i = mValue * mBitmap.N;
-	i = BOUNDED(i, 1, mBitmap.N);
-	return pGraphics->DrawBitmap(&mBitmap, &mRECT, i, &mBlend);
+	int i = GetValue() * mBitmap.N();
+	i = iplug::Clip(i, 1, mBitmap.N());
+	g.DrawBitmap(mBitmap, mRECT, i, &mBlend);
 }
+#endif

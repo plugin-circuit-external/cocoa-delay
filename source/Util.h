@@ -1,29 +1,24 @@
 #pragma once
 
 #include <cmath>
+#include <cstdint>
 
 const double pi = 2 * acos(0.0);
 
-// https://stackoverflow.com/a/707426
-inline int wrap(int kX, int const kLowerBound, int const kUpperBound)
+// the place of an index in a ring, also of a negative one
+inline int wrap(int index, int size)
 {
-	int range_size = kUpperBound - kLowerBound + 1;
-
-	if (kX < kLowerBound)
-		kX += range_size * ((kLowerBound - kX) / range_size + 1);
-
-	return kLowerBound + (kX - kLowerBound) % range_size;
+	index %= size;
+	return index < 0 ? index + size : index;
 }
 
-// http://musicdsp.org/archive.php?classid=5#93
+// Cubic Hermite spline (Catmull-Rom) through y1 and y2, x from 0 to 1
 inline float interpolate(float x, float y0, float y1, float y2, float y3)
 {
-	// 4-point, 3rd-order Hermite (x-form) 
-	float c0 = y1;
-	float c1 = 0.5f * (y2 - y0);
-	float c2 = y0 - 2.5f * y1 + 2.f * y2 - 0.5f * y3;
-	float c3 = 1.5f * (y1 - y2) + 0.5f * (y3 - y0);
-	return ((c3 * x + c2) * x + c1) * x + c0;
+	const float slope = 0.5f * (y2 - y0);
+	const float square = y0 - 2.5f * y1 + 2.f * y2 - 0.5f * y3;
+	const float cube = 1.5f * (y1 - y2) + 0.5f * (y3 - y0);
+	return y1 + x * (slope + x * (square + x * cube));
 }
 
 inline void adjustPanning(double inL, double inR, double angle, double &outL, double &outR)
@@ -34,25 +29,20 @@ inline void adjustPanning(double inL, double inR, double angle, double &outL, do
 	outR = inL * s + inR * c;
 }
 
-// random numbers
-
-// https://stackoverflow.com/questions/1640258/need-a-fast-random-generator-for-c
-static unsigned long x = 123456789, y = 362436069, z = 521288629;
-inline unsigned long xorshift(void)
+// random numbers: Marsaglia's xorshift with three words of 32 bits
+static uint32_t randomState[3] = { 123456789, 362436069, 521288629 };
+inline uint32_t xorshift()
 {
-	unsigned long t;
-	x ^= x << 16;
-	x ^= x >> 5;
-	x ^= x << 1;
-	t = x;
-	x = y;
-	y = z;
-	z = t ^ x ^ y;
-	return z;
+	auto word = randomState[0];
+	word ^= word << 16;
+	word ^= word >> 5;
+	word ^= word << 1;
+	randomState[0] = randomState[1];
+	randomState[1] = randomState[2];
+	return randomState[2] = word ^ randomState[0] ^ randomState[1];
 }
 
-const double xorshiftMultiplier = 2.0 / ULONG_MAX;
-inline double random()
+inline double randomBipolar()
 {
-	return -1.0 + xorshift() * xorshiftMultiplier;
+	return -1.0 + xorshift() * (2.0 / UINT32_MAX);
 }
