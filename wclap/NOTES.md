@@ -23,11 +23,13 @@ Build: `scripts/build-port.sh ../cocoa-delay` in `circuit-forge`. It needs the s
 
 ## What works
 
-The kit's checks in Chromium, Firefox and WebKit pass. The editor was compared by eye with the original's picture, `images/screenshot.png`, which shows v1.0 and its
-old labels. Using every control, the preset menu, loading states and long sessions are still to be tested.
+Tried by script in the kit's test page, in Chromium: every knob, double click for the default, every entry of the three switches, the presets, loading a state while the editor is
+open and while a knob is held, reopening, damaged states, most of it also with the audio stopped. The kit's checks pass in Chromium, Firefox and WebKit. The editor was
+compared by eye with the original's picture, `images/screenshot.png`, which shows v1.0 and its old labels.
 
 The sound was compared with the original's sources, built natively for arm64: every parameter, all presets, random settings and moving parameters, 44.1 to 192 kHz, blocks of
-1 to 1024 samples. 300 of 302 renders are identical to the bit; in the other two, the maths library rounds differently, which many iterations of the drive amplify.
+1 to 1024 samples. With the same maths library in both, all 302 renders are identical to the bit. With another one, a drive with many iterations can differ audibly in rare
+settings, because it amplifies the rounding. 15 minutes of slow modulation make no clicks.
 
 ## What to know
 
