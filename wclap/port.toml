@@ -1,0 +1,59 @@
+title = "Cocoa Delay"
+description = "A warm, lively delay with drift, ducking, panning, filters and drive"
+authors = ["Andrew Minnich"]
+license = "MIT"
+homepage = "https://github.com/tesselode/cocoa-delay"
+
+[upstream]
+repository = "https://github.com/tesselode/cocoa-delay"
+commit = "3aa3a625d3e5e28b8ded763ff714d03a7d9c1de0"
+changes = "Built for WebAssembly with iPlug2 instead of WDL-OL, with the editor as a separate web module and a menu for the presets."
+
+# source/StatefulDrive.cpp says so
+[[component]]
+name = "PurestDrive and Spiral by Airwindows (in the drive)"
+license = "MIT"
+url = "https://github.com/airwindows/airwindows"
+copyright = ["Copyright (c) 2018 Chris Johnson"]
+paths = ["source/StatefulDrive.cpp"]
+notice = ["wclap/licenses/airwindows-MIT.txt"]
+
+[[component]]
+name = "WDL"
+license = "Zlib"
+url = "https://www.cockos.com/wdl"
+copyright = ["Copyright (C) 2005 and later, Cockos Incorporated"]
+paths = ["iPlug2/WDL"]
+notice = ["wclap/licenses/WDL.txt"]
+
+[[component]]
+name = "stb_textedit"
+license = "MIT OR Unlicense"
+url = "https://github.com/nothings/stb"
+copyright = ["Copyright (c) 2017 Sean Barrett"]
+paths = ["iPlug2/Dependencies/IGraphics/STB"]
+notice = ["kit:licenses/MIT.txt"]
+
+[[component]]
+name = "stb_image, stb_truetype"
+license = "LicenseRef-Public-Domain"
+url = "https://github.com/nothings/stb"
+paths = ["iPlug2/Dependencies/IGraphics/NanoVG/src/stb_image.h", "iPlug2/Dependencies/IGraphics/NanoVG/src/stb_truetype.h"]
+notice = ["wclap/licenses/stb.txt"]
+
+[[component]]
+name = "Pictures of Cocoa Delay's editor"
+kind = "artwork"
+license = "MIT"
+copyright = ["Copyright (c) 2018 Andrew Minnich"]
+paths = ["source/resources/img"]
+notice = ["license.md"]
+
+[[component]]
+name = "Roboto"
+kind = "font"
+license = "Apache-2.0"
+url = "https://github.com/googlefonts/roboto-classic"
+copyright = ["Font data copyright Google 2012"]
+paths = ["iPlug2/Examples/IPlugEffect/resources/fonts/Roboto-Regular.ttf"]
+notice = ["kit:licenses/Apache-2.0.txt"]
